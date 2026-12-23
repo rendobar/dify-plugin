@@ -1,0 +1,191 @@
+identity:
+  name: add_captions
+  author: rendobar
+  label:
+    en_US: Add Captions
+description:
+  human:
+    en_US: Burn captions into a video. Auto-transcribed, or from an SRT or VTT file you provide.
+  llm: Add captions to a video and return the captioned video. Classic captions work in any spoken language and accept an SRT/VTT file. Animated captions are English only and use a style preset.
+parameters:
+- name: video
+  type: file
+  required: false
+  form: llm
+  label:
+    en_US: Video
+  human_description:
+    en_US: The video to caption.
+  llm_description: The video file.
+- name: video_url
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Video URL
+  human_description:
+    en_US: 'Use instead of Video: a public https URL.'
+  llm_description: Public https URL of the video, when there is no file.
+- name: style_type
+  type: select
+  required: false
+  default: classic
+  options:
+  - value: classic
+    label:
+      en_US: Classic (any language)
+  - value: animated
+    label:
+      en_US: Animated (English)
+  form: form
+  label:
+    en_US: Caption style
+  human_description:
+    en_US: Classic is plain subtitles in any language. Animated is word-by-word styled captions, English only.
+  llm_description: classic or animated
+- name: preset
+  type: select
+  required: false
+  default: hormozi
+  options:
+  - value: hormozi
+    label:
+      en_US: hormozi
+  - value: mrbeast
+    label:
+      en_US: mrbeast
+  - value: tiktok
+    label:
+      en_US: tiktok
+  - value: pill
+    label:
+      en_US: pill
+  - value: karaoke
+    label:
+      en_US: karaoke
+  - value: word-pop
+    label:
+      en_US: word-pop
+  - value: minimal
+    label:
+      en_US: minimal
+  - value: subtitle-block
+    label:
+      en_US: subtitle-block
+  - value: neon
+    label:
+      en_US: neon
+  - value: gold
+    label:
+      en_US: gold
+  - value: reveal
+    label:
+      en_US: reveal
+  form: form
+  label:
+    en_US: Animated preset
+  human_description:
+    en_US: Only for the animated style.
+- name: language
+  type: string
+  required: false
+  default: auto
+  form: form
+  label:
+    en_US: Spoken language
+  human_description:
+    en_US: Classic style. An ISO-639-1 code such as en, es or ja, or auto to detect. Ignored when you give a subtitle file.
+- name: position
+  type: select
+  required: false
+  default: bottom
+  options:
+  - value: bottom
+    label:
+      en_US: Bottom
+  - value: center
+    label:
+      en_US: Center
+  - value: top
+    label:
+      en_US: Top
+  form: form
+  label:
+    en_US: Position
+  human_description:
+    en_US: Classic style.
+- name: font_size
+  type: number
+  required: false
+  min: 8
+  max: 400
+  form: form
+  label:
+    en_US: Font size
+  human_description:
+    en_US: Classic style, in pixels.
+- name: subtitles
+  type: file
+  required: false
+  form: llm
+  label:
+    en_US: Subtitle file
+  human_description:
+    en_US: Optional SRT or VTT. Skips transcription.
+- name: subtitles_url
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Subtitle URL
+  human_description:
+    en_US: 'Use instead of the subtitle file: a public https URL to an SRT or VTT.'
+- name: timeout_seconds
+  type: number
+  required: false
+  default: 240
+  min: 0
+  max: 280
+  form: form
+  label:
+    en_US: Wait up to (seconds)
+  human_description:
+    en_US: How long to wait for the job. If it is still running then, the tool returns status "running" and the job_id, with no error. Check it later with Get Job.
+- name: return_file
+  type: boolean
+  required: false
+  default: true
+  form: form
+  label:
+    en_US: Return the result as a Dify file
+  human_description:
+    en_US: On adds the result to the node's files when it is 25 MB or smaller. Larger results come back as a URL only. The URL expires about an hour after the job ends.
+- name: idempotency_key
+  type: string
+  required: false
+  form: form
+  label:
+    en_US: Idempotency key
+  human_description:
+    en_US: Optional. Running the tool again with the same key and the same inputs returns the first job instead of billing a second one. Dify's node retry creates a new job unless you set this.
+output_schema:
+  type: object
+  properties:
+    job_id:
+      type: string
+      description: The Rendobar job id. Pass it to Get Job.
+    status:
+      type: string
+      description: complete, or running when the wait ended first. A failed job is a tool error.
+    type:
+      type: string
+      description: The job type that ran.
+    url:
+      type: string
+      description: Download URL of the result file. Expires about an hour after the job ends.
+    cost:
+      type: string
+      description: What the job cost, such as $0.0021. Missing until billing settles.
+extra:
+  python:
+    source: tools/add_captions.py

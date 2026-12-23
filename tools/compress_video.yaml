@@ -1,0 +1,137 @@
+identity:
+  name: compress_video
+  author: rendobar
+  label:
+    en_US: Compress Video
+description:
+  human:
+    en_US: Shrink a video, image or audio file to a quality or a size target.
+  llm: Compress a media file and return the smaller file. Set a target size in MB, or pick a quality preset.
+parameters:
+- name: video
+  type: file
+  required: false
+  form: llm
+  label:
+    en_US: Video
+  human_description:
+    en_US: The file to compress.
+  llm_description: The media file.
+- name: video_url
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Video URL
+  human_description:
+    en_US: 'Use instead of Video: a public https URL.'
+  llm_description: Public https URL, when there is no file.
+- name: target
+  type: select
+  required: false
+  default: balanced
+  options:
+  - value: visually-lossless
+    label:
+      en_US: Visually lossless
+  - value: balanced
+    label:
+      en_US: Balanced
+  - value: efficient
+    label:
+      en_US: Smallest
+  form: form
+  label:
+    en_US: Quality
+  human_description:
+    en_US: Used when no target size is set.
+- name: target_size_mb
+  type: number
+  required: false
+  min: 0.1
+  form: llm
+  label:
+    en_US: Target size (MB)
+  human_description:
+    en_US: Aim for at most this many MB. Overrides Quality.
+  llm_description: Maximum output size in megabytes.
+- name: max_resolution
+  type: select
+  required: false
+  default: none
+  options:
+  - value: none
+    label:
+      en_US: No cap
+  - value: 2160p
+    label:
+      en_US: 2160p
+  - value: 1440p
+    label:
+      en_US: 1440p
+  - value: 1080p
+    label:
+      en_US: 1080p
+  - value: 720p
+    label:
+      en_US: 720p
+  - value: 480p
+    label:
+      en_US: 480p
+  - value: 360p
+    label:
+      en_US: 360p
+  form: form
+  label:
+    en_US: Cap the longest edge
+  human_description:
+    en_US: Scales down only, never up.
+- name: timeout_seconds
+  type: number
+  required: false
+  default: 240
+  min: 0
+  max: 280
+  form: form
+  label:
+    en_US: Wait up to (seconds)
+  human_description:
+    en_US: How long to wait for the job. If it is still running then, the tool returns status "running" and the job_id, with no error. Check it later with Get Job.
+- name: return_file
+  type: boolean
+  required: false
+  default: true
+  form: form
+  label:
+    en_US: Return the result as a Dify file
+  human_description:
+    en_US: On adds the result to the node's files when it is 25 MB or smaller. Larger results come back as a URL only. The URL expires about an hour after the job ends.
+- name: idempotency_key
+  type: string
+  required: false
+  form: form
+  label:
+    en_US: Idempotency key
+  human_description:
+    en_US: Optional. Running the tool again with the same key and the same inputs returns the first job instead of billing a second one. Dify's node retry creates a new job unless you set this.
+output_schema:
+  type: object
+  properties:
+    job_id:
+      type: string
+      description: The Rendobar job id. Pass it to Get Job.
+    status:
+      type: string
+      description: complete, or running when the wait ended first. A failed job is a tool error.
+    type:
+      type: string
+      description: The job type that ran.
+    url:
+      type: string
+      description: Download URL of the result file. Expires about an hour after the job ends.
+    cost:
+      type: string
+      description: What the job cost, such as $0.0021. Missing until billing settles.
+extra:
+  python:
+    source: tools/compress_video.py

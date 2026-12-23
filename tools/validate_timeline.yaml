@@ -1,0 +1,46 @@
+identity:
+  name: validate_timeline
+  author: rendobar
+  label:
+    en_US: Validate Timeline
+description:
+  human:
+    en_US: Check a timeline for free and see the price before rendering. Nothing is rendered or billed.
+  llm: Check a Rendobar compose timeline without rendering it. Returns valid, or the list of problems with the path of each, plus the price per minute. Free. Call it before render_video.
+parameters:
+- name: timeline
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Timeline (JSON)
+  human_description:
+    en_US: The same JSON you would give Render Video.
+  llm_description: Compose params as a JSON object, the same as render_video takes. Use file:N for files.
+- name: files
+  type: files
+  required: false
+  form: llm
+  label:
+    en_US: Files
+  human_description:
+    en_US: Files the timeline refers to as file:1, file:2 ...
+  llm_description: Optional input files, referred to as file:N.
+output_schema:
+  type: object
+  properties:
+    valid:
+      type: boolean
+      description: Whether a render would accept this timeline.
+    price:
+      type: object
+      description: per_minute_usd and min_seconds, only when valid.
+    warnings:
+      type: array
+      description: Settings the render would ignore or adjust.
+    problems:
+      type: array
+      description: What is wrong, with the path of each field, only when not valid.
+extra:
+  python:
+    source: tools/validate_timeline.py

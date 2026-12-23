@@ -1,0 +1,36 @@
+version: 0.1.0
+type: plugin
+author: rendobar
+name: rendobar
+repo: https://github.com/rendobar/dify-plugin
+contact: hello@rendobar.com
+label:
+  en_US: Rendobar
+description:
+  en_US: Render videos from a JSON timeline, run FFmpeg, add captions, compress and probe media. Dify files in, Dify files out.
+icon: icon.png
+tags:
+  - videos
+  - utilities
+resource:
+  memory: 268435456
+plugins:
+  tools:
+    - provider/rendobar.yaml
+meta:
+  version: 0.1.0
+  minimum_dify_version: 1.0.0
+  arch:
+    - amd64
+    - arm64
+  runner:
+    language: python
+    version: "3.12"
+    entrypoint: main
+created_at: 2026-12-23T12:00:00Z
+privacy: PRIVACY.md
+network:
+  domains:
+    - api.rendobar.com
+    - cdn.rendobar.com
+    - "*.r2.cloudflarestorage.com"

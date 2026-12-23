@@ -1,0 +1,60 @@
+identity:
+  name: get_job
+  author: rendobar
+  label:
+    en_US: Get Job
+description:
+  human:
+    en_US: Check a job by id and return its result. Use it after a tool returned status running.
+  llm: Look up a Rendobar job by job_id. Returns status running, complete, or an error when it failed. Optionally waits for it to end.
+parameters:
+- name: job_id
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: Job ID
+  human_description:
+    en_US: The job_id from the earlier step.
+  llm_description: The id of the job, from the job_id field of an earlier tool.
+- name: wait_seconds
+  type: number
+  required: false
+  default: 0
+  min: 0
+  max: 280
+  form: form
+  label:
+    en_US: Wait up to (seconds)
+  human_description:
+    en_US: 0 checks once. A higher number holds until the job ends or the time is up.
+- name: return_file
+  type: boolean
+  required: false
+  default: true
+  form: form
+  label:
+    en_US: Return the result as a Dify file
+  human_description:
+    en_US: On adds the result to the node's files when it is 25 MB or smaller. Larger results come back as a URL only. The URL expires about an hour after the job ends.
+output_schema:
+  type: object
+  properties:
+    job_id:
+      type: string
+      description: The Rendobar job id. Pass it to Get Job.
+    status:
+      type: string
+      description: complete, or running when the wait ended first. A failed job is a tool error.
+    type:
+      type: string
+      description: The job type that ran.
+    url:
+      type: string
+      description: Download URL of the result file. Expires about an hour after the job ends.
+    cost:
+      type: string
+      description: What the job cost, such as $0.0021. Missing until billing settles.
+extra:
+  python:
+    source: tools/get_job.py

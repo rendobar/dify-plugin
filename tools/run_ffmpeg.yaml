@@ -1,0 +1,88 @@
+identity:
+  name: run_ffmpeg
+  author: rendobar
+  label:
+    en_US: Run FFmpeg
+description:
+  human:
+    en_US: Run an FFmpeg command on Rendobar's hosted runners, with Dify files as inputs. Nothing to install.
+  llm: Run an FFmpeg command on a hosted runner and return the output file. Input files are named input_1.<ext>, input_2.<ext> in the order of the Files field, so write -i input_1.mp4. A public https URL can also go straight into the command. Write the output to a file name you choose, such as out.mp4.
+parameters:
+- name: command
+  type: string
+  required: true
+  form: llm
+  label:
+    en_US: FFmpeg command
+  human_description:
+    en_US: 'The full command, such as: ffmpeg -i input_1.mp4 -vf scale=1280:-2 out.mp4. The leading ffmpeg is optional.'
+  llm_description: 'One FFmpeg command line. Inputs from Files are input_1.<ext>, input_2.<ext>. Write the result to a plain file name such as out.mp4. Example: ffmpeg -i input_1.mp4 -t 10 -vf scale=1280:-2 out.mp4'
+- name: files
+  type: files
+  required: false
+  form: llm
+  label:
+    en_US: Files
+  human_description:
+    en_US: Input files. The first is input_1.<its extension>, the second input_2.<ext>, and so on.
+  llm_description: Optional input files, named input_1.<ext>, input_2.<ext> in the command.
+- name: max_runtime_seconds
+  type: number
+  required: false
+  default: 600
+  min: 1
+  max: 3600
+  form: form
+  label:
+    en_US: Stop the job after (seconds)
+  human_description:
+    en_US: Hard limit on how long the command may run on the runner. Bounds the cost of a bad command.
+- name: timeout_seconds
+  type: number
+  required: false
+  default: 240
+  min: 0
+  max: 280
+  form: form
+  label:
+    en_US: Wait up to (seconds)
+  human_description:
+    en_US: How long to wait for the job. If it is still running then, the tool returns status "running" and the job_id, with no error. Check it later with Get Job.
+- name: return_file
+  type: boolean
+  required: false
+  default: true
+  form: form
+  label:
+    en_US: Return the result as a Dify file
+  human_description:
+    en_US: On adds the result to the node's files when it is 25 MB or smaller. Larger results come back as a URL only. The URL expires about an hour after the job ends.
+- name: idempotency_key
+  type: string
+  required: false
+  form: form
+  label:
+    en_US: Idempotency key
+  human_description:
+    en_US: Optional. Running the tool again with the same key and the same inputs returns the first job instead of billing a second one. Dify's node retry creates a new job unless you set this.
+output_schema:
+  type: object
+  properties:
+    job_id:
+      type: string
+      description: The Rendobar job id. Pass it to Get Job.
+    status:
+      type: string
+      description: complete, or running when the wait ended first. A failed job is a tool error.
+    type:
+      type: string
+      description: The job type that ran.
+    url:
+      type: string
+      description: Download URL of the result file. Expires about an hour after the job ends.
+    cost:
+      type: string
+      description: What the job cost, such as $0.0021. Missing until billing settles.
+extra:
+  python:
+    source: tools/run_ffmpeg.py

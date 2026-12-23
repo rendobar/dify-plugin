@@ -1,0 +1,65 @@
+identity:
+  name: probe_media
+  author: rendobar
+  label:
+    en_US: Probe Media
+description:
+  human:
+    en_US: Read a file's codec, resolution, duration and streams. Fast.
+  llm: 'Return technical details of a video, audio or image file: codec, resolution, frame rate, duration, streams. Use it before editing to decide parameters.'
+parameters:
+- name: media
+  type: file
+  required: false
+  form: llm
+  label:
+    en_US: Media
+  human_description:
+    en_US: The file to inspect.
+  llm_description: The media file.
+- name: media_url
+  type: string
+  required: false
+  form: llm
+  label:
+    en_US: Media URL
+  human_description:
+    en_US: 'Use instead of Media: a public https URL.'
+  llm_description: Public https URL, when there is no file.
+- name: timeout_seconds
+  type: number
+  required: false
+  default: 240
+  min: 0
+  max: 280
+  form: form
+  label:
+    en_US: Wait up to (seconds)
+  human_description:
+    en_US: How long to wait for the job. If it is still running then, the tool returns status "running" and the job_id, with no error. Check it later with Get Job.
+- name: idempotency_key
+  type: string
+  required: false
+  form: form
+  label:
+    en_US: Idempotency key
+  human_description:
+    en_US: Optional. Running the tool again with the same key and the same inputs returns the first job instead of billing a second one. Dify's node retry creates a new job unless you set this.
+output_schema:
+  type: object
+  properties:
+    job_id:
+      type: string
+      description: The Rendobar job id.
+    status:
+      type: string
+      description: complete, or running when the wait ended first.
+    data:
+      type: object
+      description: The probe result. summary holds the codec, resolution, duration and streams.
+    cost:
+      type: string
+      description: What the job cost.
+extra:
+  python:
+    source: tools/probe_media.py

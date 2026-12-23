@@ -1,0 +1,33 @@
+identity:
+  author: rendobar
+  name: rendobar
+  label:
+    en_US: Rendobar
+  description:
+    en_US: Render videos from a JSON timeline, run FFmpeg, add captions, compress and probe media. Dify files in, Dify files out.
+  icon: icon.png
+  tags:
+    - videos
+    - utilities
+credentials_for_provider:
+  api_key:
+    type: secret-input
+    required: true
+    label:
+      en_US: API key
+    placeholder:
+      en_US: rb_...
+    help:
+      en_US: Create a key in the Rendobar dashboard under API keys. Jobs bill against that account's credits. New accounts start with free credit.
+    url: https://app.rendobar.com
+tools:
+  - tools/render_video.yaml
+  - tools/run_ffmpeg.yaml
+  - tools/add_captions.yaml
+  - tools/compress_video.yaml
+  - tools/probe_media.yaml
+  - tools/get_job.yaml
+  - tools/validate_timeline.yaml
+extra:
+  python:
+    source: provider/rendobar.py
