@@ -328,12 +328,23 @@ def outcome_of(job: object) -> Outcome:
             for f in (output.files or [])
         ]
         data = output.data if getattr(output, "data", None) is not None else None
-        return Outcome("complete", job_id, job_type, files, _plain(data), cost, None, getattr(output, "expires_at", None))
+        return Outcome("complete", job_id, job_type, files, _scrub_tree(_plain(data)), cost, None, getattr(output, "expires_at", None))
     if isinstance(job, (JobFailed, JobCancelled)):
         err = getattr(job, "error", None)
         error = {"code": str(getattr(err, "code", "CANCELLED")), "message": scrub(str(getattr(err, "message", "The job was cancelled.")))}
         return Outcome("failed" if isinstance(job, JobFailed) else "cancelled", job_id, job_type, cost=cost, error=error)
     return Outcome("running", job_id, job_type)
+
+
+def _scrub_tree(value: object) -> object:
+    """ffprobe echoes the input URL, signature included; strip it from every string in the result."""
+    if isinstance(value, str):
+        return scrub(value)
+    if isinstance(value, list):
+        return [_scrub_tree(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _scrub_tree(v) for k, v in value.items()}
+    return value
 
 
 def _plain(value: object) -> object:

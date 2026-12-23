@@ -407,3 +407,10 @@ def test_validate_timeline_returns_price_or_problems():
     client = SimpleNamespace(compose=SimpleNamespace(validate=validate))
     assert api.validate_timeline(client, '{"ok": 1}', []) == {"valid": True, "price": {"per_minute_usd": 0.06, "min_seconds": 15}, "warnings": []}
     assert api.validate_timeline(client, '{"x": 1}', [])["problems"] == [{"path": "timeline.tracks", "message": "needs a clip", "upgrade_to": None}]
+
+
+def test_outcome_data_drops_signed_query_strings():
+    data = {"format": {"filename": "https://acct.r2.cloudflarestorage.com/b/a.mp4?X-Amz-Signature=abc", "streams": [{"tag": "ok"}]}}
+    scrubbed = api._scrub_tree(data)
+    assert scrubbed["format"]["filename"] == "https://acct.r2.cloudflarestorage.com/b/a.mp4"
+    assert scrubbed["format"]["streams"] == [{"tag": "ok"}]

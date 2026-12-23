@@ -6,3 +6,5 @@ __pycache__/
 *.difypkg
 .env
 .env.*
+.toolkit/
+validator-output/

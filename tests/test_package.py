@@ -1,6 +1,8 @@
 """The plugin package is consistent: manifest, provider and tool files agree with each other and the code."""
 
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import yaml
@@ -50,3 +52,23 @@ def test_no_tool_source_contains_a_secret_or_a_raw_credential_print():
     for path in list((ROOT / "tools").glob("*.py")) + [ROOT / "common.py", ROOT / "rendobar_api.py", ROOT / "provider" / "rendobar.py"]:
         text = path.read_text(encoding="utf-8")
         assert "print(" not in text and "rb_live_" not in text and "rb_test_" not in text, path
+
+
+def test_every_tool_and_the_provider_import_and_define_their_class():
+    """Dify loads these files in the plugin daemon; an import error there only shows at install.
+
+    A subprocess, because dify_plugin patches the standard library with gevent on import.
+    """
+    check = """
+import importlib.util, pathlib, sys
+from dify_plugin import Tool, ToolProvider
+root = pathlib.Path(sys.argv[1]); sys.path.insert(0, str(root))
+for path in sorted((root / "tools").glob("*.py")) + [root / "provider" / "rendobar.py"]:
+    spec = importlib.util.spec_from_file_location("_check_" + path.stem, path)
+    module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+    base = ToolProvider if path.parent.name == "provider" else Tool
+    assert any(isinstance(v, type) and issubclass(v, base) and v is not base for v in vars(module).values()), path
+print("ok")
+"""
+    result = subprocess.run([sys.executable, "-I", "-c", check, str(ROOT)], capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0 and "ok" in result.stdout, result.stderr

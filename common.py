@@ -7,7 +7,6 @@ from typing import Any
 
 from dify_plugin import Tool
 from dify_plugin.entities.tool import ToolInvokeMessage
-from dify_plugin.errors.tool import ToolInvokeError
 
 import rendobar_api as api
 
@@ -60,4 +59,4 @@ def run_with_errors(tool: Tool, work: Any) -> Generator[ToolInvokeMessage]:
     try:
         yield from work
     except Exception as err:  # noqa: BLE001  every failure must reach the user without a key or signed URL
-        raise ToolInvokeError(api.describe_error(err)) from None
+        raise api.PluginError(api.describe_error(err)) from None
