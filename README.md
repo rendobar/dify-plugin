@@ -73,4 +73,4 @@ python -m pytest
 dify plugin package .          # builds rendobar.difypkg
 ```
 
-`rendobar_api.py` holds the Rendobar logic and imports nothing from Dify, so its tests run alone. The tools in `tools/` read Dify parameters and yield messages. To point a local run at the staging API, set `RENDOBAR_API_URL`.
+`rendobar_api.py` holds the Rendobar logic and imports nothing from Dify, so its tests run alone. The tools in `tools/` read Dify parameters and yield messages. Scripts and tests can point the module at another API host with `RENDOBAR_API_URL`. A running Dify does not pass its own environment to plugin processes, so that variable has no effect inside Dify.

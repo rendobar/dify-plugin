@@ -58,7 +58,7 @@ class DifyFile(Protocol):
 
 
 def base_url() -> str:
-    """The API host. RENDOBAR_API_URL points a local run at staging; production users never set it."""
+    """The API host. RENDOBAR_API_URL points scripts and tests at another host. Dify does not pass its environment to plugins."""
     return os.environ.get("RENDOBAR_API_URL", DEFAULT_BASE_URL).rstrip("/")
 
 
