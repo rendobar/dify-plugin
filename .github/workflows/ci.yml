@@ -33,10 +33,13 @@ jobs:
           python-version: "3.12"
       - name: Install the Dify CLI
         run: |
-          curl -fsSL -o dify https://github.com/langgenius/dify-plugin-daemon/releases/download/0.6.20/dify-plugin-linux-amd64
-          chmod +x dify
+          # Outside the checkout, or the package would include the binary.
+          curl -fsSL -o "$RUNNER_TEMP/dify" https://github.com/langgenius/dify-plugin-daemon/releases/download/0.6.20/dify-plugin-linux-amd64
+          chmod +x "$RUNNER_TEMP/dify"
       - name: Build the package
-        run: ./dify plugin package . -o rendobar.difypkg
+        run: |
+          "$RUNNER_TEMP/dify" plugin package . -o "$RUNNER_TEMP/rendobar.difypkg"
+          cp "$RUNNER_TEMP/rendobar.difypkg" rendobar.difypkg
       - name: Marketplace validator
         run: python .toolkit/validator/validate-difypkg.py rendobar.difypkg --toolkit-dir .toolkit --output-dir validator-output
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
