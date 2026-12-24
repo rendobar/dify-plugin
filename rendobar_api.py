@@ -139,22 +139,29 @@ def clamp_wait(value: object) -> float:
 # ---- input files -------------------------------------------------------------------------------------------
 
 
+# Names only a private network resolves (RFC 6762 appendix G, RFC 8375). The API refuses them at submit.
+PRIVATE_SUFFIXES = (
+    ".local", ".internal", ".localhost", ".lan", ".home", ".corp", ".private", ".intranet", ".localdomain",
+    ".home.arpa",
+)
+
+
 def reachable_url(url: str) -> bool:
     """True when Rendobar can fetch this URL itself, so the file need not pass through the plugin.
 
     Dify hands a plugin an uploaded file as a signed `/files/...` URL on its own host, which self-hosted
     installs keep on an internal address (`http://api:5001`), and which expires after 5 minutes. Rendobar
-    refuses localhost and private IPs at submit, but accepts a one-label host such as `api` and then fails
-    the job (and bills the $0.01 minimum), so such a URL is never passed on.
+    cannot fetch a one-label host such as `api`, a private network name (`.lan`, `.home.arpa` and the like)
+    or a private IP, so the plugin passes the bytes instead of such a URL.
     """
     parts = urlsplit(url)
-    host = (parts.hostname or "").lower()
+    host = (parts.hostname or "").lower().rstrip(".")
     if parts.scheme != "https" or not host:
         return False
     try:
         address = ipaddress.ip_address(host)
     except ValueError:
-        if "." not in host or host == "localhost" or host.endswith((".local", ".internal", ".localhost")):
+        if "." not in host or host == "localhost" or host.endswith(PRIVATE_SUFFIXES):
             return False
     else:
         if not address.is_global:
