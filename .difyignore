@@ -13,3 +13,4 @@ __pycache__/
 pyproject.toml
 .toolkit/
 validator-output/
+.gitattributes

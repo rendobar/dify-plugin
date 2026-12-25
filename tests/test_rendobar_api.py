@@ -5,6 +5,7 @@ import http.server
 import threading
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from rendobar import BadRequestError, JobCancelled, JobComplete, JobFailed, JobRunning, UntypedJob, WaitTimeoutError
 
@@ -26,6 +27,12 @@ import rendobar_api as api
         ("https://192.168.1.10/video.mp4", False),
         ("https://8.8.8.8/video.mp4", True),
         ("https://dify.internal/video.mp4", False),
+        ("https://nas.lan/video.mp4", False),
+        ("https://media.home.arpa/video.mp4", False),
+        ("https://box.localdomain/video.mp4", False),
+        ("https://share.corp/video.mp4", False),
+        ("https://localhost./video.mp4", False),
+        ("https://my-lan.io/video.mp4", True),
         ("http://api:5001/files/abc/file-preview?timestamp=1&nonce=2&sign=3", False),
         ("https://upload.dify.ai/files/abc/file-preview?timestamp=1&nonce=2&sign=3", False),
         ("https://self-hosted.example.com/files/tools/abc.mp4?timestamp=1&nonce=2&sign=3", False),
@@ -338,7 +345,7 @@ def test_fetch_result_returns_bytes_and_skips_big_or_late_files():
     try:
         outcome = api.outcome_of(_complete(size=6))
         outcome.files[0]["url"] = served.url
-        assert api.fetch_result(outcome, api.Budget(30)) == (b"RESULT", "application/octet-stream", "out.mp4")
+        assert api.fetch_result(outcome, api.Budget(30)) == (b"RESULT", "video/mp4", "out.mp4")
         big = api.outcome_of(_complete(size=api.RETURN_FILE_MAX_BYTES + 1))
         big.files[0]["url"] = served.url
         hits = served.hits
@@ -414,3 +421,41 @@ def test_outcome_data_drops_signed_query_strings():
     scrubbed = api._scrub_tree(data)
     assert scrubbed["format"]["filename"] == "https://acct.r2.cloudflarestorage.com/b/a.mp4"
     assert scrubbed["format"]["streams"] == [{"tag": "ok"}]
+
+
+def test_ffmpeg_job_always_sends_a_capped_timeout():
+    assert api.ffmpeg_job("ffmpeg -i a.mp4 b.mp4", [], []).params["timeout"] == 600
+    assert api.ffmpeg_job("ffmpeg -i a.mp4 b.mp4", [], [], "").params["timeout"] == 600
+    assert api.ffmpeg_job("ffmpeg -i a.mp4 b.mp4", [], [], 999999).params["timeout"] == 3600
+    for bad in ("abc", "nan", "inf", -5):
+        with pytest.raises(api.PluginError):
+            api.ffmpeg_job("ffmpeg -i a.mp4 b.mp4", [], [], bad)
+
+
+def test_stage_file_reads_only_dify_signed_urls():
+    for url in ("http://169.254.169.254/latest/meta-data/", "http://redis:6379/", "https://2130706433/x", "http://api:5001/files/x"):
+        with pytest.raises(api.PluginError, match="not one Rendobar can read"):
+            api.stage_file(object(), _file(url=url), api.Budget(30))
+    with pytest.raises(api.PluginError, match="FILES_URL"):
+        api.stage_file(object(), _file(url="/files/abc/file-preview?timestamp=1&nonce=2&sign=3"), api.Budget(30))
+
+
+def test_media_url_strings_must_be_reachable():
+    for url in ("http://api:5001/files/x?timestamp=1&nonce=2&sign=3", "http://example.com/a.mp4", "https://localhost/a.mp4"):
+        with pytest.raises(api.PluginError, match="public https"):
+            api.stage_inputs(object(), [], [url], api.Budget(30))
+    assert api.stage_inputs(object(), [], ["https://cdn.example.com/a.mp4"], api.Budget(30)) == ["https://cdn.example.com/a.mp4"]
+
+
+def test_extension_ignores_odd_filenames():
+    assert api.staged_name(_file(name="Final v2.mp4 (1)"), 1) == "input_1.mp4"
+    assert api.staged_name(_file(name="clip."), 1) == "input_1.mp4"
+
+
+def test_a_connection_error_while_polling_keeps_the_job_id():
+    class Jobs:
+        def wait(self, *a, **k):
+            raise httpx.ConnectError("down")
+
+    outcome = api.wait_job(SimpleNamespace(jobs=Jobs()), "job_1", api.Budget(30))
+    assert (outcome.status, outcome.job_id) == ("running", "job_1")

@@ -6,6 +6,7 @@ The tools in tools/ only read Dify parameters, call this module and yield messag
 from __future__ import annotations
 
 import hashlib
+import mimetypes
 import ipaddress
 import json
 import os
@@ -34,6 +35,8 @@ APP_NAME = "dify"
 # budget; fetching the result file may use the rest, up to HARD_LIMIT_SECONDS.
 DEFAULT_WAIT_SECONDS = 240
 MAX_WAIT_SECONDS = 280
+DEFAULT_JOB_TIMEOUT_SECONDS = 600
+MAX_JOB_TIMEOUT_SECONDS = 3600
 HARD_LIMIT_SECONDS = 295
 
 # A Dify file is streamed to disk, never held in memory. Above this size the tool refuses it.
@@ -92,7 +95,7 @@ def describe_error(err: BaseException) -> str:
 
 
 def validate_credentials(credentials: Mapping[str, Any]) -> None:
-    """One cheap authenticated read: GET /account. A wrong key answers 401."""
+    """One cheap authenticated read of the account (the capabilities call). A wrong key answers 401."""
     client = make_client(credentials)
     try:
         client.account.capabilities()
@@ -136,22 +139,29 @@ def clamp_wait(value: object) -> float:
 # ---- input files -------------------------------------------------------------------------------------------
 
 
+# Names only a private network resolves (RFC 6762 appendix G, RFC 8375). The API refuses them at submit.
+PRIVATE_SUFFIXES = (
+    ".local", ".internal", ".localhost", ".lan", ".home", ".corp", ".private", ".intranet", ".localdomain",
+    ".home.arpa",
+)
+
+
 def reachable_url(url: str) -> bool:
     """True when Rendobar can fetch this URL itself, so the file need not pass through the plugin.
 
     Dify hands a plugin an uploaded file as a signed `/files/...` URL on its own host, which self-hosted
     installs keep on an internal address (`http://api:5001`), and which expires after 5 minutes. Rendobar
-    refuses localhost and private IPs at submit, but accepts a one-label host such as `api` and then fails
-    the job (and bills the $0.01 minimum), so such a URL is never passed on.
+    cannot fetch a one-label host such as `api`, a private network name (`.lan`, `.home.arpa` and the like)
+    or a private IP, so the plugin passes the bytes instead of such a URL.
     """
     parts = urlsplit(url)
-    host = (parts.hostname or "").lower()
+    host = (parts.hostname or "").lower().rstrip(".")
     if parts.scheme != "https" or not host:
         return False
     try:
         address = ipaddress.ip_address(host)
     except ValueError:
-        if "." not in host or host == "localhost" or host.endswith((".local", ".internal", ".localhost")):
+        if "." not in host or host == "localhost" or host.endswith(PRIVATE_SUFFIXES):
             return False
     else:
         if not address.is_global:
@@ -162,12 +172,20 @@ def reachable_url(url: str) -> bool:
     return not parts.path.startswith("/files/")
 
 
+def dify_signed(url: str) -> bool:
+    """A Dify file URL: a `/files/...` path carrying the timestamp, nonce and sign that Dify adds."""
+    parts = urlsplit(url)
+    return parts.path.startswith("/files/") and {"timestamp", "nonce", "sign"} <= set(parse_qs(parts.query))
+
+
 def _extension(file: DifyFile) -> str:
-    name = file.filename or ""
-    if "." in name:
-        return name.rsplit(".", 1)[1].lower()[:8]
-    ext = (getattr(file, "extension", None) or "").lstrip(".").lower()
-    return ext[:8] if re.fullmatch(r"[a-z0-9]+", ext or "") else "bin"
+    """The file's extension when it is plain letters and digits, else `bin`."""
+    candidates = [(file.filename or "").rsplit(".", 1)[1] if "." in (file.filename or "") else "", getattr(file, "extension", None) or ""]
+    for candidate in candidates:
+        ext = candidate.lstrip(".").lower()
+        if re.fullmatch(r"[a-z0-9]{1,8}", ext):
+            return ext
+    return "bin"
 
 
 def staged_name(file: DifyFile, index: int) -> str:
@@ -182,7 +200,7 @@ def fetch_to_disk(url: str, budget: Budget) -> tuple[str, int, str]:
     size = 0
     handle, path = tempfile.mkstemp(prefix="rendobar-dify-")
     try:
-        with os.fdopen(handle, "wb") as out, httpx.stream("GET", url, follow_redirects=True, timeout=30.0) as response:
+        with os.fdopen(handle, "wb") as out, httpx.stream("GET", url, follow_redirects=False, timeout=30.0) as response:
             response.raise_for_status()
             for chunk in response.iter_bytes(1024 * 1024):
                 size += len(chunk)
@@ -204,6 +222,13 @@ def stage_file(client: Rendobar, file: DifyFile, budget: Budget) -> str:
         return file.url
     if file.size is not None and file.size > INPUT_MAX_BYTES:
         raise PluginError(f"{file.filename or 'The file'} is {file.size // (1024 * 1024)} MB. The plugin stages up to {INPUT_MAX_BYTES // (1024 * 1024)} MB.")
+    parts = urlsplit(file.url)
+    if not parts.hostname:
+        raise PluginError("Dify gave the plugin a file address with no host. On a self-hosted Dify, set FILES_URL and INTERNAL_FILES_URL.")
+    if not dify_signed(file.url):
+        # Only Dify's own signed file URLs are read here. Any other address is fetched by Rendobar or not at all,
+        # so a workflow user cannot make the plugin container request an internal host.
+        raise PluginError("This file's address is not one Rendobar can read. Use a public https URL, or a file that Dify holds.")
     try:
         path, _size, sha = fetch_to_disk(file.url, budget)
     except httpx.HTTPError as err:
@@ -211,6 +236,9 @@ def stage_file(client: Rendobar, file: DifyFile, budget: Budget) -> str:
             "Could not read the file from Dify. On a self-hosted Dify, check that FILES_URL / INTERNAL_FILES_URL are reachable "
             f"from the plugin container ({type(err).__name__})."
         ) from err
+    if budget.hard_left() < 40:
+        os.unlink(path)
+        raise PluginError("Not enough time is left in this call to upload the file. Use a smaller file or start the step earlier.")
     try:
         # The checksum makes a repeat upload of the same bytes return the same asset, so an idempotency key still matches.
         asset = client.uploads.create(
@@ -228,9 +256,8 @@ def stage_inputs(client: Rendobar, files: list[DifyFile], urls: list[str], budge
     """References for every file and URL the user gave, files first."""
     refs = [stage_file(client, f, budget) for f in files]
     for url in urls:
-        parts = urlsplit(url)
-        if parts.scheme not in ("https", "http") or not parts.hostname:
-            raise PluginError("A media URL must start with https://.")
+        if not reachable_url(url):
+            raise PluginError("A media URL must be a public https address that Rendobar can reach. For a file Dify holds, use the file input.")
         refs.append(url)
     return refs
 
@@ -331,7 +358,7 @@ def outcome_of(job: object) -> Outcome:
         return Outcome("complete", job_id, job_type, files, _scrub_tree(_plain(data)), cost, None, getattr(output, "expires_at", None))
     if isinstance(job, (JobFailed, JobCancelled)):
         err = getattr(job, "error", None)
-        error = {"code": str(getattr(err, "code", "CANCELLED")), "message": scrub(str(getattr(err, "message", "The job was cancelled.")))}
+        error = {"code": str(getattr(err, "code", "CANCELLED")), "message": scrub(str(getattr(err, "message", "The job was cancelled.")))[:800]}
         return Outcome("failed" if isinstance(job, JobFailed) else "cancelled", job_id, job_type, cost=cost, error=error)
     return Outcome("running", job_id, job_type)
 
@@ -363,7 +390,10 @@ def run_job(
     label: str | None = None,
 ) -> Outcome:
     """Submit and wait. A job still running when the wait ends comes back as status `running`, not an error."""
-    submitted = client.jobs.create(job, idempotency_key=idempotency_key or None, label=label or None)
+    if budget.hard_left() < 15:
+        raise PluginError("Not enough time is left in this call to start the job.")
+    key = (idempotency_key or "").strip() or None
+    submitted = client.jobs.create(job, idempotency_key=key, label=label or None)
     job_id = str(submitted.id)
     return wait_job(client, job_id, budget)
 
@@ -375,6 +405,9 @@ def wait_job(client: Rendobar, job_id: str, budget: Budget) -> Outcome:
     try:
         return outcome_of(client.jobs.wait(job_id, timeout=remaining, throw_on_failure=False))
     except WaitTimeoutError:
+        return Outcome("running", job_id)
+    except (RendobarError, httpx.HTTPError):
+        # The job exists and keeps running. Losing the connection while polling must not lose its id.
         return Outcome("running", job_id)
 
 
@@ -398,7 +431,9 @@ def fetch_result(outcome: Outcome, budget: Budget) -> tuple[bytes, str, str] | N
     try:
         with httpx.stream("GET", first["url"], follow_redirects=True, timeout=min(30.0, budget.hard_left())) as response:
             response.raise_for_status()
-            mime = response.headers.get("content-type", "application/octet-stream").split(";")[0].strip()
+            mime = response.headers.get("content-type", "").split(";")[0].strip().lower()
+            if mime in ("", "application/octet-stream", "binary/octet-stream"):
+                mime = mimetypes.guess_type(first["name"])[0] or "application/octet-stream"
             for chunk in response.iter_bytes(1024 * 1024):
                 buffer.extend(chunk)
                 if len(buffer) > RETURN_FILE_MAX_BYTES or budget.hard_left() <= 0:
@@ -419,9 +454,14 @@ def ffmpeg_job(command: object, refs: list[str], files: list[DifyFile], timeout:
     text = str(command or "").strip()
     if not text:
         raise PluginError("The FFmpeg command is empty.")
-    params: dict[str, object] = {"command": text}
-    if timeout not in (None, ""):
-        params["timeout"] = max(1, int(float(str(timeout))))
+    try:
+        seconds = float(str(timeout)) if timeout not in (None, "") else float(DEFAULT_JOB_TIMEOUT_SECONDS)
+    except ValueError as err:
+        raise PluginError("Stop the job after (seconds) must be a number.") from err
+    if not 0 < seconds < float("inf"):
+        raise PluginError("Stop the job after (seconds) must be a positive number.")
+    # Always sent: a free-form command gets a cap even when the field is cleared.
+    params: dict[str, object] = {"command": text, "timeout": int(min(seconds, MAX_JOB_TIMEOUT_SECONDS))}
     inputs = {staged_name(f, i + 1): ref for i, (f, ref) in enumerate(zip(files, refs))}
     # URLs after the files are written into the command by the user, so only files go in the inputs map.
     return UntypedJob("ffmpeg", params, inputs)
