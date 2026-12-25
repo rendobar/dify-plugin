@@ -14,3 +14,4 @@ pyproject.toml
 .toolkit/
 validator-output/
 .gitattributes
+renovate.json
