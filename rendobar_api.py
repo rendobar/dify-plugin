@@ -30,7 +30,7 @@ from rendobar import (
 
 DEFAULT_BASE_URL = "https://api.rendobar.com"
 # The version this plugin reports in X-Rendobar-Client. tests/test_package.py fails when it differs from manifest.yaml.
-PLUGIN_VERSION = "0.1.0"
+PLUGIN_VERSION = "0.1.1"
 
 # Dify stops a tool call at MAX_REQUEST_TIMEOUT (300 s, set in main.py). The job wait gets the user's
 # budget; fetching the result file may use the rest, up to HARD_LIMIT_SECONDS.
