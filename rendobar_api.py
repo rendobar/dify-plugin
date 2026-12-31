@@ -29,7 +29,8 @@ from rendobar import (
 )
 
 DEFAULT_BASE_URL = "https://api.rendobar.com"
-APP_NAME = "dify"
+# The version this plugin reports in X-Rendobar-Client. tests/test_package.py fails when it differs from manifest.yaml.
+PLUGIN_VERSION = "0.1.0"
 
 # Dify stops a tool call at MAX_REQUEST_TIMEOUT (300 s, set in main.py). The job wait gets the user's
 # budget; fetching the result file may use the rest, up to HARD_LIMIT_SECONDS.
@@ -69,7 +70,7 @@ def make_client(credentials: Mapping[str, Any]) -> Rendobar:
     key = str(credentials.get("api_key") or "").strip()
     if not key:
         raise PluginError("Add your Rendobar API key to the plugin credentials.")
-    return Rendobar(key, base_url=base_url(), app=APP_NAME, timeout=30.0)
+    return Rendobar(key, base_url=base_url(), client=f"dify/{PLUGIN_VERSION}", timeout=30.0)
 
 
 def scrub(text: str) -> str:
