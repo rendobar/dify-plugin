@@ -1,4 +1,4 @@
-version: 0.1.0
+version: 0.1.1
 type: plugin
 author: rendobar
 name: rendobar
@@ -18,7 +18,7 @@ plugins:
   tools:
     - provider/rendobar.yaml
 meta:
-  version: 0.1.0
+  version: 0.1.1
   minimum_dify_version: 1.0.0
   arch:
     - amd64
