@@ -360,6 +360,12 @@ def test_fetch_result_returns_bytes_and_skips_big_or_late_files():
 # ---- credentials and validation ----------------------------------------------------------------------------
 
 
+def test_make_client_names_the_plugin_as_the_client():
+    header = api.make_client({"api_key": "rb_test_key"})._headers["X-Rendobar-Client"]
+    assert header.startswith(f"dify/{api.PLUGIN_VERSION} (python/")
+    assert "app/" not in header
+
+
 def test_make_client_needs_a_key():
     with pytest.raises(api.PluginError):
         api.make_client({"api_key": "  "})

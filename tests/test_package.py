@@ -7,6 +7,8 @@ from pathlib import Path
 
 import yaml
 
+import rendobar_api as api
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -24,6 +26,11 @@ def test_manifest_points_at_real_files_and_matches_the_pins():
     assert manifest["network"]["domains"] == ["api.rendobar.com", "cdn.rendobar.com", "*.r2.cloudflarestorage.com"]
     for provider in manifest["plugins"]["tools"]:
         assert (ROOT / provider).exists()
+
+
+def test_the_reported_client_version_is_the_manifest_version():
+    """X-Rendobar-Client carries PLUGIN_VERSION; a release that bumps only the manifest would report the old build."""
+    assert api.PLUGIN_VERSION == load("manifest.yaml")["version"]
 
 
 def test_every_requirement_is_pinned_exactly():
